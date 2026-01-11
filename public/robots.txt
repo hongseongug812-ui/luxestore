@@ -1,0 +1,14 @@
+# LUXE STORE Robots.txt
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /mypage
+Disallow: /login
+Disallow: /register
+
+# Sitemaps
+Sitemap: https://luxestore.com/sitemap.xml
+
+# Crawl-delay (optional, for polite crawling)
+Crawl-delay: 1
