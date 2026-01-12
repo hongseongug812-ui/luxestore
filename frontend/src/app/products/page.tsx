@@ -1,19 +1,27 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
-import { Filter, SlidersHorizontal, Grid3X3, LayoutList, ChevronDown, X } from 'lucide-react';
+import { SlidersHorizontal, Grid3X3, LayoutList } from 'lucide-react';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { Button } from '@/components/ui/Button';
-import { mockProducts, categories } from '@/lib/mockData';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/types';
 
 // ========================================
-// Products List Page
+// Products List Page - MongoDB 연동
 // 전체 상품 목록 + 필터 + 정렬
 // ========================================
+
+// Category 타입 정의
+interface Category {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string;
+    productCount: number;
+}
 
 type SortOption = 'latest' | 'price-low' | 'price-high' | 'rating' | 'best';
 type ViewMode = 'grid' | 'list';
@@ -34,20 +42,58 @@ export default function ProductsPage() {
     const sortParam = (searchParams.get('sort') as SortOption) || 'latest';
     const queryParam = searchParams.get('q') || '';
 
-    // State
+    // Data State
+    const [products, setProducts] = useState<Product[]>([]);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    // Filter State
     const [selectedCategory, setSelectedCategory] = useState<string | null>(categoryParam);
     const [sortBy, setSortBy] = useState<SortOption>(sortParam);
     const [viewMode, setViewMode] = useState<ViewMode>('grid');
     const [showFilters, setShowFilters] = useState(false);
     const [priceRange, setPriceRange] = useState<[number, number]>([0, 1000000]);
 
+    // Fetch data from Backend API
+    useEffect(() => {
+        async function fetchData() {
+            const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+            try {
+                const [productsRes, categoriesRes] = await Promise.all([
+                    fetch(`${API_URL}/api/products`),
+                    fetch(`${API_URL}/api/categories`),
+                ]);
+
+                if (productsRes.ok) {
+                    const productsData = await productsRes.json();
+                    if (productsData.success && productsData.data?.products) {
+                        setProducts(productsData.data.products);
+                    }
+                }
+
+                if (categoriesRes.ok) {
+                    const categoriesData = await categoriesRes.json();
+                    if (categoriesData.success && categoriesData.data) {
+                        setCategories(categoriesData.data);
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to fetch data:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        fetchData();
+    }, []);
+
     // 필터링 및 정렬된 상품
     const filteredProducts = useMemo(() => {
-        let products = [...mockProducts];
+        let filtered = [...products];
 
         // 검색어 필터
         if (queryParam) {
-            products = products.filter(p =>
+            filtered = filtered.filter(p =>
                 p.name.toLowerCase().includes(queryParam.toLowerCase()) ||
                 p.category.toLowerCase().includes(queryParam.toLowerCase())
             );
@@ -56,39 +102,39 @@ export default function ProductsPage() {
         // 카테고리 필터
         if (selectedCategory && selectedCategory !== 'all') {
             if (selectedCategory === 'new') {
-                products = products.filter(p => p.badge === 'NEW');
+                filtered = filtered.filter(p => p.badge === 'NEW');
             } else if (selectedCategory === 'best') {
-                products = products.filter(p => p.rating >= 4.5);
+                filtered = filtered.filter(p => p.rating >= 4.5);
             } else if (selectedCategory === 'sale') {
-                products = products.filter(p => p.badge === 'SALE' || p.badge === 'LIMITED');
+                filtered = filtered.filter(p => p.badge === 'SALE' || p.badge === 'LIMITED');
             } else {
                 // slug -> 한글 카테고리명 변환
                 const categoryInfo = categories.find(c => c.slug === selectedCategory);
                 const categoryName = categoryInfo?.name || selectedCategory;
-                products = products.filter(p =>
+                filtered = filtered.filter(p =>
                     p.category === categoryName
                 );
             }
         }
 
         // 가격 필터
-        products = products.filter(p =>
+        filtered = filtered.filter(p =>
             p.price >= priceRange[0] && p.price <= priceRange[1]
         );
 
         // 정렬
         switch (sortBy) {
             case 'price-low':
-                products.sort((a, b) => a.price - b.price);
+                filtered.sort((a, b) => a.price - b.price);
                 break;
             case 'price-high':
-                products.sort((a, b) => b.price - a.price);
+                filtered.sort((a, b) => b.price - a.price);
                 break;
             case 'rating':
-                products.sort((a, b) => b.rating - a.rating);
+                filtered.sort((a, b) => b.rating - a.rating);
                 break;
             case 'best':
-                products.sort((a, b) => b.reviewCount - a.reviewCount);
+                filtered.sort((a, b) => b.reviewCount - a.reviewCount);
                 break;
             case 'latest':
             default:
@@ -96,8 +142,30 @@ export default function ProductsPage() {
                 break;
         }
 
-        return products;
-    }, [selectedCategory, sortBy, priceRange, queryParam]);
+        return filtered;
+    }, [products, categories, selectedCategory, sortBy, priceRange, queryParam]);
+
+    // 카테고리 타이틀 조회
+    function getCategoryTitle(category: string): string {
+        switch (category) {
+            case 'new': return '신상품';
+            case 'best': return '베스트';
+            case 'sale': return '세일';
+            default: return categories.find(c => c.slug === category)?.name || '전체 상품';
+        }
+    }
+
+    // 로딩 상태
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="flex flex-col items-center gap-4">
+                    <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                    <p className="text-foreground-muted">상품을 불러오는 중...</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-background pb-20 md:pb-8">
@@ -332,13 +400,4 @@ function CategoryPill({
             {children}
         </button>
     );
-}
-
-function getCategoryTitle(category: string): string {
-    switch (category) {
-        case 'new': return '신상품';
-        case 'best': return '베스트';
-        case 'sale': return '세일';
-        default: return categories.find(c => c.slug === category)?.name || '전체 상품';
-    }
 }

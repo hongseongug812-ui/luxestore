@@ -1,20 +1,29 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, useScroll, useTransform, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
   ArrowRight, Sparkles, Zap, Gift, ChevronDown,
-  Play, Pause, Volume2, VolumeX, Star, Crown,
-  ShoppingBag, Truck, Shield, RotateCcw
+  Play, Crown,
+  Truck, Shield, RotateCcw
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ProductCard } from '@/components/commerce/ProductCard';
-import { BentoGrid, BentoGridItem, Section } from '@/components/layout/BentoGrid';
+import { Section } from '@/components/layout/BentoGrid';
 import { PersonalizedRecommendations, RecentlyViewedSection } from '@/components/commerce/PersonalizedRecommendations';
-import { mockProducts, categories } from '@/lib/mockData';
-import { cn, formatPrice } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import type { Product } from '@/types';
+
+// Category 타입 정의
+interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string;
+  productCount: number;
+}
 
 // ========================================
 // Premium Homepage 2025
@@ -24,6 +33,8 @@ import { cn, formatPrice } from '@/lib/utils';
 export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const { scrollY } = useScroll();
 
   // Parallax effects
@@ -31,9 +42,37 @@ export default function HomePage() {
   const heroScale = useTransform(scrollY, [0, 400], [1, 1.1]);
   const heroY = useTransform(scrollY, [0, 400], [0, 100]);
 
+  // Fetch data from Backend API
   useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 800);
-    return () => clearTimeout(timer);
+    async function fetchData() {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      try {
+        const [productsRes, categoriesRes] = await Promise.all([
+          fetch(`${API_URL}/api/products`),
+          fetch(`${API_URL}/api/categories`),
+        ]);
+
+        if (productsRes.ok) {
+          const productsData = await productsRes.json();
+          if (productsData.success && productsData.data?.products) {
+            setProducts(productsData.data.products);
+          }
+        }
+
+        if (categoriesRes.ok) {
+          const categoriesData = await categoriesRes.json();
+          if (categoriesData.success && categoriesData.data) {
+            setCategories(categoriesData.data);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch data:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchData();
   }, []);
 
   // Auto slide
@@ -44,9 +83,9 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, []);
 
-  const featuredProducts = mockProducts.slice(0, 4);
-  const newProducts = mockProducts.filter(p => p.badge === 'NEW');
-  const saleProducts = mockProducts.filter(p => p.badge === 'SALE' || p.badge === 'LIMITED');
+  const featuredProducts = products.slice(0, 4);
+  const newProducts = products.filter((p: Product) => p.badge === 'NEW');
+  const saleProducts = products.filter((p: Product) => p.badge === 'SALE' || p.badge === 'LIMITED');
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden">
